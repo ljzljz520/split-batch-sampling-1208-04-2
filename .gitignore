@@ -20,6 +20,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
+.workbench/
 *.log
 .env
 .env.*

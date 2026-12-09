@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>实物批次抽检份额工作台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">抽</div>
+      <div>
+        <h1>实物批次抽检份额工作台</h1>
+        <p>一大箱拆成八小箱 · 保留每件实物号 · 同一随机带成对回放</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-run" class="primary">运行 50,000 轮回放</button>
+      <button id="btn-acceptance">运行验收自检</button>
+      <button id="btn-reset">重置示例</button>
+    </div>
+  </header>
+
+  <section class="metric-strip" id="metric-strip" aria-live="polite"></section>
+
+  <main class="layout">
+    <aside class="side-panel">
+      <section class="card batch-card">
+        <div class="card-title">三类原批</div>
+        <div id="batch-list" class="batch-list"></div>
+      </section>
+      <section class="card tape-card" id="tape-card"></section>
+    </aside>
+
+    <section class="main-panel">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="split" role="tab">八箱拆分</button>
+        <button class="tab" data-tab="summary" role="tab">汇总对比</button>
+        <button class="tab" data-tab="records" role="tab">中签记录</button>
+        <button class="tab" data-tab="audit" role="tab">随机带与验收</button>
+      </nav>
+
+      <section class="tab-panel active" data-panel="split">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 id="split-title">选择左侧原批</h2>
+              <p id="split-meta" class="muted"></p>
+            </div>
+            <div class="button-row">
+              <button id="btn-balanced">均衡分配</button>
+              <button id="btn-empty">末箱置空</button>
+              <button id="btn-apply-split" class="primary">应用八箱拆分</button>
+            </div>
+          </div>
+          <div id="count-grid" class="count-grid"></div>
+          <div id="split-validation" class="validation"></div>
+          <div id="partition-summary" class="partition-summary"></div>
+          <div class="table-scroll">
+            <table class="data-table" id="box-table">
+              <thead>
+                <tr>
+                  <th>小箱</th>
+                  <th>箱号</th>
+                  <th>实物数</th>
+                  <th>状态</th>
+                  <th>保留实物号区间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="summary">
+        <div class="card run-card">
+          <div class="run-controls">
+            <label>每批回放轮数
+              <input id="run-rounds" type="number" min="1000" step="1000" value="50000">
+            </label>
+            <label>有效中签轮比例
+              <select id="run-hit-rate">
+                <option value="0.1">10%</option>
+                <option value="0.25" selected>25%</option>
+                <option value="0.5">50%</option>
+                <option value="1">100%（每轮均出签）</option>
+              </select>
+            </label>
+            <label>随机带种子
+              <input id="run-seed" type="number" value="20261209" readonly>
+            </label>
+            <button id="btn-run-summary" class="primary">开始同带回放</button>
+          </div>
+          <div id="job-status" class="job-status">尚未运行；示例默认使用固定随机带，三个原批各回放 50,000 轮。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>按原批汇总：原包装 vs 分装后</h2>
+              <p class="muted">入选率 = 有效中签轮次 / 回放轮数；两种包装使用同一随机带的同一轮数值。</p>
+            </div>
+            <span id="summary-run-id" class="run-id-badge">无运行</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table comparison-table">
+              <thead>
+                <tr>
+                  <th>原批</th>
+                  <th>实物号数</th>
+                  <th>原包装入选率</th>
+                  <th>分装后入选率</th>
+                  <th>差值（百分点）</th>
+                  <th>容差 0.4 pp</th>
+                  <th>结论</th>
+                </tr>
+              </thead>
+              <tbody id="comparison-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>包装容器中签次数</h2>
+              <p class="muted">空小箱保留为 0 件容器，抽样映射不分配任何实物，因此中签次数必须为 0。</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>原批</th>
+                  <th>包装/小箱</th>
+                  <th>类型</th>
+                  <th>实物数</th>
+                  <th>中签次数</th>
+                  <th>占回放轮数</th>
+                  <th>空箱</th>
+                </tr>
+              </thead>
+              <tbody id="box-metrics-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="records">
+        <div class="card">
+          <div class="filter-bar">
+            <label>记录组
+              <select id="record-group">
+                <option value="split">分装后记录</option>
+                <option value="original">原包装记录</option>
+              </select>
+            </label>
+            <label>原批
+              <select id="record-batch"><option value="">全部原批</option></select>
+            </label>
+            <label>容器
+              <select id="record-package"><option value="">全部容器</option></select>
+            </label>
+            <label class="grow">实物号 / 内部号 / 轮次
+              <input id="record-q" type="search" placeholder="例如 PHY-C-00084 或 1234">
+            </label>
+            <label>每页
+              <select id="record-limit">
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+                <option value="200">200</option>
+              </select>
+            </label>
+            <button id="btn-record-query" class="primary">查询</button>
+            <button id="btn-record-reset">重置</button>
+          </div>
+          <div id="record-meta" class="record-meta"></div>
+          <div class="table-scroll records-scroll">
+            <table class="data-table record-table">
+              <thead>
+                <tr>
+                  <th>轮次</th>
+                  <th>原批</th>
+                  <th>记录组</th>
+                  <th>命中容器</th>
+                  <th>实物号</th>
+                  <th>内部实物 ID</th>
+                  <th>门控随机字</th>
+                  <th>定位随机字</th>
+                </tr>
+              </thead>
+              <tbody id="records-body"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button id="btn-prev-page">上一页</button>
+            <span id="page-info">第 1 页</span>
+            <button id="btn-next-page">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="audit">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>随机带与回放审计</h2>
+              <p class="muted">随机带由 splitmix64 按固定种子生成；三个原批和两组包装均按相同轮次位置取值。</p>
+            </div>
+            <button id="btn-refresh-memory">刷新内存指标</button>
+            <button id="btn-benchmark">双核吞吐基准</button>
+          </div>
+          <div id="audit-tape" class="audit-grid"></div>
+          <div id="memory-panel" class="audit-grid"></div>
+          <div id="benchmark-panel"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>题目验收自检</h2>
+              <p class="muted">覆盖三类原批、50,000 轮、0.4 pp 容差、空箱零中签、15,000 轮/秒和 120 MiB 内存。</p>
+            </div>
+            <button id="btn-acceptance-2" class="primary">运行完整验收</button>
+          </div>
+          <div id="acceptance-panel" class="acceptance-panel">尚未运行。</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
